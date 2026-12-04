@@ -175,7 +175,7 @@ header p{margin:calc(var(--u)*1.6) 0 0;font-size:calc(var(--u)*3);color:var(--mu
 .ctl .fsb{background:var(--orange);color:var(--ink)}.ctl .fsb:hover{background:#f59a3d}.ctl .fsb[hidden]{display:none}
 .ctl .ind{min-width:90px;text-align:center;font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .hint{font-size:12.5px;color:var(--muted);font-weight:600;padding:0 16px 6px;text-align:center}
-@media (max-width:520px){.top b{font-size:16px}.ctl button{padding:10px 16px}}
+@media (max-width:520px){.top b{font-size:16px}.ctl{flex-wrap:wrap;justify-content:center;gap:8px}.ctl button{padding:10px 14px;font-size:14px}.ctl .fsb{flex-basis:100%;max-width:320px}}
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 </style>
 </head>
@@ -250,16 +250,17 @@ header p{margin:calc(var(--u)*1.6) 0 0;font-size:calc(var(--u)*3);color:var(--mu
   function isFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
   function dims(){
     var w=stage.clientWidth-24, h=stage.clientHeight-12;
+    var portrait=stage.clientWidth<=640;
     var cap=isFs()?2000:760*0.75;
-    var pageW=Math.min(h*0.75,cap,w/2);
-    return {w:Math.floor(pageW),h:Math.floor(pageW/0.75),portrait:false};
+    var pageW=portrait?Math.min(h*0.75,w,cap):Math.min(h*0.75,cap,w/2);
+    return {w:Math.floor(pageW),h:Math.floor(pageW/0.75),portrait:portrait};
   }
   function upd(){var i=pf.getCurrentPageIndex();ind.textContent=(i+1)+' / '+total;prev.disabled=i<=0;next.disabled=i>=total-1}
   function init(){
     d=dims();
-    el.style.width=(d.w*2)+'px';el.style.height=d.h+'px';
+    el.style.width=(d.portrait?d.w:d.w*2)+'px';el.style.height=d.h+'px';
     pf=new St.PageFlip(el,{width:d.w,height:d.h,size:'fixed',minWidth:200,maxWidth:4000,minHeight:260,maxHeight:4000,startPage:startPage,
-      showCover:true,maxShadowOpacity:0.35,mobileScrollSupport:false,usePortrait:false,clickEventForward:true,useMouseEvents:true,swipeDistance:25,flippingTime:700,startZIndex:0,autoSize:false});
+      showCover:true,maxShadowOpacity:0.35,mobileScrollSupport:false,usePortrait:d.portrait,clickEventForward:true,useMouseEvents:true,swipeDistance:25,flippingTime:700,startZIndex:0,autoSize:false});
     pf.loadFromHTML(document.querySelectorAll('.page'));
     pf.on('flip',upd);upd();
   }
@@ -272,16 +273,29 @@ header p{margin:calc(var(--u)*1.6) 0 0;font-size:calc(var(--u)*3);color:var(--mu
   next.addEventListener('click',function(){pf.flipNext()});
   document.addEventListener('keydown',function(e){if(e.key==='ArrowRight')pf.flipNext();else if(e.key==='ArrowLeft')pf.flipPrev()});
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-go]');if(a){e.preventDefault();pf.flip(parseInt(a.getAttribute('data-go'),10)-1)}});
+  /* tap on a link by finger: PageFlip swallows the synthetic click on touch, so handle the tap ourselves */
+  var tx=0,ty=0,tt=0,tmoved=false;
+  document.addEventListener('touchstart',function(e){var t=e.touches[0];tx=t.clientX;ty=t.clientY;tt=Date.now();tmoved=e.touches.length>1},true);
+  document.addEventListener('touchmove',function(e){var t=e.touches[0];if(Math.abs(t.clientX-tx)>10||Math.abs(t.clientY-ty)>10)tmoved=true},true);
+  document.addEventListener('touchend',function(e){
+    if(tmoved||Date.now()-tt>600)return;
+    var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;
+    e.preventDefault();e.stopPropagation();
+    if(a.hasAttribute('data-go')){pf.flip(parseInt(a.getAttribute('data-go'),10)-1)}
+    else{window.open(a.href,'_blank','noopener')}
+  },true);
   var rt;function sched(){clearTimeout(rt);rt=setTimeout(function(){var n=dims();if(Math.abs(n.w-d.w)>20||Math.abs(n.h-d.h)>20)rebuild()},250)}
   window.addEventListener('resize',sched);
   document.addEventListener('fullscreenchange',sched);document.addEventListener('webkitfullscreenchange',sched);
   var de=document.documentElement,req=de.requestFullscreen||de.webkitRequestFullscreen;
-  if(req){
-    fsb.hidden=false;
-    function lab(){fsb.textContent=isFs()?'Zavřít celou obrazovku':'Celá obrazovka \u26F6'}lab();
+  var inFrame=false;try{inFrame=window.self!==window.top}catch(e){inFrame=true}
+  function lab(){fsb.textContent=req?(isFs()?'Zavřít celou obrazovku':'Celá obrazovka \u26F6'):'Otevřít na celou stránku \u2197'}
+  if(req||inFrame){
+    fsb.hidden=false;lab();
     fsb.addEventListener('click',function(){
-      if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
-      else{try{var p=req.call(de);if(p&&p.catch)p.catch(function(){})}catch(e){}}
+      if(req&&isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+      else if(req&&!(inFrame&&stage.clientWidth<=640)){try{var p=req.call(de);if(p&&p.catch)p.catch(function(){})}catch(e){}}
+      else{window.open(location.href.split('#')[0],'_blank')}
     });
     document.addEventListener('fullscreenchange',lab);document.addEventListener('webkitfullscreenchange',lab);
   }
